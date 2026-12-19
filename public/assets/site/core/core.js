@@ -111,3 +111,212 @@ export function initTables(root) {
 initTheme();
 initClock();
 initTables(document);
+
+// The index lives entirely in the sidebar. Never send search terms to the server.
+const aliases = {
+    "/servers": "伺服器", "/logs": "日誌", "/overview": "總覽", "/latency": "延遲", "/alerts": "警報",
+    "/ops/tunnels": "cloudflare tailscale tunnel status 隧道狀態 隧道状态 網路中心 網絡中心 事件中心 拓撲 topology uptime",
+};
+const groupAliases = { home: "監控", ops: "運維" };
+const normalize = (value) => value.normalize("NFKC").toLowerCase().trim();
+// Start hidden to avoid flashing NEW on every navigation. Use stable nav keys across locales.
+function initNewBadges(nav) {
+    const badges = document.querySelectorAll("[data-new-for]");
+    const current = nav.querySelector("[data-viewed] [data-new-for]")?.dataset.newFor;
+    const prefix = "signalops.nav.seen.";
+    const sync = () => {
+        for (const badge of badges) {
+            const key = badge.dataset.newFor;
+            if (!key || key === current)
+                continue;
+            try {
+                badge.hidden = localStorage.getItem(prefix + key) === "1";
+            }
+            catch { /* Leave hidden if the browser blocks storage. */ }
+        }
+    };
+    if (current) {
+        try {
+            localStorage.setItem(prefix + current, "1");
+        }
+        catch { /* Storage is optional. */ }
+    }
+    sync();
+    window.addEventListener("storage", event => {
+        if (!event.key || event.key.startsWith(prefix))
+            sync();
+    });
+    window.addEventListener("pageshow", event => { if (event.persisted)
+        sync(); });
+}
+function initSidebar() {
+    const nav = document.querySelector(".app-nav");
+    if (!nav)
+        return;
+    initNewBadges(nav);
+    const toggle = nav.querySelector(".nav-search-toggle");
+    const search = nav.querySelector("#nav-search");
+    const input = search?.querySelector("input");
+    const empty = search?.querySelector(".nav-empty");
+    if (!toggle || !input || !search || !empty)
+        return;
+    let filtering = false;
+    const groups = [...nav.querySelectorAll("details.nav-group")].map(group => {
+        const area = group.dataset.area ?? "";
+        const key = "signalops.nav.closed." + area;
+        const summary = group.querySelector("summary");
+        const label = [summary.textContent, summary.dataset.alt, groupAliases[area]].join(" ");
+        const items = [...group.querySelectorAll(".nav-item")].map(link => ({
+            link,
+            text: normalize([label, link.firstElementChild?.textContent, link.dataset.alt,
+                link.pathname, aliases[link.pathname]].join(" ")),
+        }));
+        try {
+            group.open = localStorage.getItem(key) !== "1";
+        }
+        catch { /* Storage is optional. */ }
+        const record = { group, items, expanded: group.open };
+        // Native toggle is queued asynchronously and can be lost on immediate navigation.
+        summary.addEventListener("click", event => {
+            event.preventDefault();
+            group.open = !group.open;
+            if (filtering)
+                return;
+            record.expanded = group.open;
+            try {
+                if (group.open)
+                    localStorage.removeItem(key);
+                else
+                    localStorage.setItem(key, "1");
+            }
+            catch { /* Keep the preference for this page only. */ }
+        });
+        return record;
+    });
+    const filter = () => {
+        const terms = normalize(input.value).split(/\s+/).filter(Boolean);
+        filtering = terms.length > 0;
+        let count = 0;
+        for (const { group, items, expanded } of groups) {
+            let matches = 0;
+            for (const { link, text } of items) {
+                link.hidden = !terms.every(term => text.includes(term));
+                if (!link.hidden)
+                    matches++;
+            }
+            group.hidden = matches === 0;
+            group.open = filtering ? matches > 0 : expanded;
+            count += matches;
+        }
+        empty.hidden = count > 0;
+        nav.scrollTop = 0;
+    };
+    const setOpen = (open) => {
+        search.hidden = !open;
+        toggle.setAttribute("aria-expanded", String(open));
+        const label = (open ? toggle.dataset.closeLabel : toggle.dataset.openLabel) ?? "";
+        toggle.title = label;
+        toggle.setAttribute("aria-label", label);
+        if (open) {
+            nav.scrollTop = 0;
+            input.focus();
+        }
+        else {
+            input.value = "";
+            filter();
+            toggle.focus();
+        }
+    };
+    toggle.hidden = false;
+    toggle.title = toggle.dataset.openLabel ?? "";
+    toggle.addEventListener("click", () => setOpen(search.hidden));
+    input.addEventListener("input", filter);
+    nav.addEventListener("keydown", event => {
+        if (event.isComposing || search.hidden)
+            return;
+        if (event.key === "Escape") {
+            event.preventDefault();
+            setOpen(false);
+        }
+        else if (event.key === "Enter" && event.target === input && filtering) {
+            event.preventDefault();
+            nav.querySelector("details[open] .nav-item:not([hidden])")?.click();
+        }
+    });
+    if (input.value) {
+        setOpen(true);
+        filter();
+    }
+}
+
+// Preserve the hash-link fallback and keep the page's scroll position when closing More.
+function initPhone() {
+    const settings = document.querySelector(".phone-settings");
+    const metrics = document.querySelector(".phone-metrics");
+    for (const button of [settings, metrics]) {
+        if (!button)
+            continue;
+        button.hidden = false;
+        button.addEventListener("click", () => {
+            const expanded = button.getAttribute("aria-expanded") === "true";
+            button.setAttribute("aria-expanded", String(!expanded));
+            if (button === metrics)
+                button.closest("section")?.scrollIntoView({ block: "nearest" });
+        });
+    }
+    const mobile = matchMedia("(max-width: 760px)");
+    const nav = document.querySelector("#nav");
+    const main = document.querySelector(".app-main");
+    const more = document.querySelector('.mobile-tab[href="#nav"]');
+    const close = nav?.querySelector(".app-nav-close");
+    if (!nav || !main || !more || !close)
+        return;
+    const syncMenu = () => {
+        const open = mobile.matches && location.hash === "#nav";
+        main.inert = open;
+        more.setAttribute("aria-expanded", String(open));
+        if (open)
+            close.focus({ preventScroll: true });
+    };
+    const dismiss = () => {
+        if (history.state?.phoneMenu)
+            history.back();
+        else {
+            location.replace("#main");
+        }
+        more.focus({ preventScroll: true });
+    };
+    more.addEventListener("click", event => {
+        if (!mobile.matches || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+            return;
+        if (location.hash === "#nav") {
+            event.preventDefault();
+            dismiss();
+        }
+        else {
+            // Native navigation updates :target. Tag the entry so Back restores the prior anchor.
+            window.addEventListener("hashchange", () => {
+                if (location.hash === "#nav")
+                    history.replaceState({ phoneMenu: true }, "");
+            }, { once: true });
+        }
+    });
+    close.addEventListener("click", event => { event.preventDefault(); dismiss(); });
+    document.addEventListener("keydown", event => {
+        if (event.key !== "Escape" || event.defaultPrevented || !mobile.matches)
+            return;
+        if (location.hash === "#nav")
+            dismiss();
+        else if (settings?.getAttribute("aria-expanded") === "true") {
+            settings.click();
+            settings.focus();
+        }
+    });
+    window.addEventListener("hashchange", syncMenu);
+    window.addEventListener("pageshow", syncMenu);
+    mobile.addEventListener("change", syncMenu);
+    syncMenu();
+}
+
+initSidebar();
+initPhone();

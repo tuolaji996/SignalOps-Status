@@ -9,11 +9,11 @@ namespace SignalOps\Status\View;
  * cache-busted with ?v=<filemtime> so the web server can cache /assets/ for a long time.
  *
  * Entries: 'core' (tokens, layout, components, theme switcher, clock, expandable tables) on every
- * page, plus one per area ('home').
+ * page, plus one per area ('home', 'ops').
  */
 final class Assets
 {
-    public const ENTRIES = ['core', 'home'];
+    public const ENTRIES = ['core', 'home', 'ops'];
 
     public function __construct(private readonly string $assetDir, private readonly string $baseUrl)
     {
