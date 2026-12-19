@@ -272,6 +272,70 @@ check(str_contains($res->headers['Cache-Control'] ?? '', 'no-store'), 'gated pag
 preg_match('/<form class="topbar-logout"[\s\S]*?name="csrf" value="([0-9a-f]+)"/', $res->body, $mm);
 $logoutCsrf = $mm[1] ?? '';
 
+// The Network Center must never mix demo data and the operator's snapshot.
+$networkConfig = Config::merge($authConfig->all(), [
+    'network' => ['enabled' => true, 'state_dir' => $tmp, 'public_url' => 'https://public.example.org/overview', 'cloudflared_port' => 20241],
+    'machines' => [
+        ['key' => 'origin', 'kind' => 'local', 'label' => 'Demo <Origin>', 'location' => 'West <City>'],
+        ['key' => 'remote', 'label' => 'Remote', 'location' => 'East City', 'host' => 'private.invalid'],
+    ],
+]);
+$network = new Kernel($root, new Config($networkConfig));
+$path = '/ops/tunnels';
+$panel = $path . '?panel=1&view=topology';
+closeSession();
+$disabled = (new Kernel($root, $authConfig))->handle(req('GET', $panel, [], $cookie));
+check(str_contains($disabled->body, 'monitoring is disabled') && !str_contains($disabled->body, 'status.example.org'), 'disabled network has no demo fallback');
+closeSession();
+$waiting = $network->handle(req('GET', $path, [], $cookie));
+check(str_contains($waiting->body, 'Waiting for the first sample') && !str_contains($waiting->body, 'HTTPS 200'), 'no synthetic data before first snapshot');
+$fixture = ['at' => time(), 'cf' => ['count' => 4, 'http' => 522, 'ray' => true],
+    'hosts' => ['origin' => ['state' => 'local'], 'remote' => ['state' => 'relay', 'ping' => 21]]];
+file_put_contents($tmp . '/snapshot.json', json_encode($fixture));
+closeSession();
+$net = $network->handle(req('GET', $panel, [], $cookie));
+check($net->status === 200 && str_contains($net->headers['Cache-Control'], 'no-store'), 'network fragment is private');
+check(str_contains($net->body, 'HTTPS 522') && str_contains($net->body, '4/4') && str_contains($net->body, '21 ms'), 'independent public, connector and peer probes');
+check(str_contains($net->body, 'West &lt;City&gt;') && str_contains($net->body, 'Demo &lt;Origin&gt;') &&
+    !str_contains($net->body, 'private.invalid') && str_contains($net->body, 'server=origin'), 'custom local key, escaped location and hidden address');
+$tsOnly = $networkConfig;
+$tsOnly['network']['public_url'] = '';
+$tsOnly['network']['cloudflared_port'] = 0;
+closeSession();
+$net = (new Kernel($root, new Config($tsOnly)))->handle(req('GET', $panel, [], $cookie));
+check(!str_contains($net->body, 'HTTPS 522') && !str_contains($net->body, '4/4') &&
+    str_contains($net->body, 'Not configured') && str_contains($net->body, '21 ms'), 'disabled sources suppress previous snapshot values');
+$fixture['network'] = ['events' => [['source' => 'https', 'status' => 'active']],
+    'series' => ['https' => []], 'total' => 1, 'active' => 1];
+file_put_contents($tmp . '/snapshot.json', json_encode($fixture));
+closeSession();
+$net = (new Kernel($root, new Config($tsOnly)))->handle(req('GET', $path . '?view=incidents', [], $cookie));
+check(str_contains($net->body, 'Incidents · 0') && str_contains($net->body, 'No incidents observed'),
+    'disabled source leaves no phantom event count or empty list');
+$fixture['at'] -= 181;
+file_put_contents($tmp . '/snapshot.json', json_encode($fixture));
+closeSession();
+$net = $network->handle(req('GET', $panel, [], $cookie));
+check(str_contains($net->body, 'Stale') && !str_contains($net->body, '21 ms'), 'stale network does not present live latency');
+$networkConfig['app']['demo'] = true;
+$networkConfig['auth']['enabled'] = false;
+$demoNetwork = new Kernel($root, new Config($networkConfig));
+foreach (['list' => '6 servers', 'wall' => 'Status wall', 'topology' => 'status.example.org', 'incidents' => 'HTTP 522', 'uptime' => '99.86%'] as $mode => $marker) {
+    closeSession();
+    $net = $demoNetwork->handle(req('GET', $path . '?view=' . $mode));
+    check($net->status === 200 && str_contains($net->body, $marker) && !str_contains($net->body, 'West &lt;City&gt;') &&
+        str_contains($net->body, 'Demo mode') && str_contains($net->body, 'data-viewed'), 'isolated demo ' . $mode);
+}
+closeSession();
+$denied = $network->handle(req('GET', $panel));
+check($denied->status === 401 && !str_contains($denied->body, 'West &lt;City&gt;') && !str_contains($denied->body, 'data-viewed'), 'anonymous fragment denied and new marker kept');
+closeSession();
+$denied = (new Kernel($root, Config::fromArray(['app' => ['demo' => false]])))->handle(req('GET', $path));
+check($denied->status === 503, 'production requires authentication configuration');
+$opsEn = require $root . '/lang/en/ops.php';
+$opsZh = require $root . '/lang/zh-CN/ops.php';
+check($placeholders($opsEn) === $placeholders($opsZh), 'network keys and placeholders match');
+
 closeSession();
 $res = $kernel($authConfig)->handle(req('POST', '/logout', ['csrf' => 'wrong', 'return' => '/secret'], $cookie));
 closeSession();
@@ -303,7 +367,7 @@ check(!str_contains($tags, 'evil'), 'unknown entry not emitted');
 @unlink($tmp . '/site/home/home.css');
 check(str_contains($assets->tags(['home']), '<!-- asset entry "home" is missing'), 'missing entry leaves a comment');
 check($assets->url('core', 'nope.css') === '/assets/site/core/nope.css', 'url() without file has no version');
-check(Assets::ENTRIES === ['core', 'home'], 'entries are core + home');
+check(Assets::ENTRIES === ['core', 'home', 'ops'], 'entries are core + home + ops');
 
 // ---- Config -------------------------------------------------------------------------------------
 file_put_contents($tmp . '/c1.php', "<?php \$config = 'clobbered'; return ['alerts' => ['stale_after_seconds' => 120], 'refresh_seconds' => 1];");

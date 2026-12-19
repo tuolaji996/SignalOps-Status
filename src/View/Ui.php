@@ -42,9 +42,9 @@ final class Ui
     }
 
     /** Small outlined NEW marker used in the nav and section titles. */
-    public function newBadge(): Html
+    public function newBadge(string $navKey): Html
     {
-        return new Html('<span class="ui-new">' . $this->e($this->i18n->t('common.badge.new')) . '</span>');
+        return new Html('<span class="ui-new" hidden data-new-for="' . $this->e($navKey) . '">' . $this->e($this->i18n->t('common.badge.new')) . '</span>');
     }
 
     public function lockIcon(): Html

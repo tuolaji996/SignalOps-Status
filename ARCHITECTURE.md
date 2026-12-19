@@ -4,7 +4,7 @@ SignalOps Status is a small PHP application that renders a public status surface
 
 The frontend is rendered server-side by PHP. Small static ES modules (`public/assets/site/core/core.js`, `public/assets/site/home/home.js`) handle the theme switch, clock, expandable rows, live refresh, and the latency matrix/map. There is no build step or framework runtime.
 
-## Request Pipeline (v0.3)
+## Request Pipeline
 
 ```text
 public/index.php
@@ -16,9 +16,11 @@ public/index.php
         → Controller → View (templates/layout + templates/<area>/<page>.php, lang/<locale>/*.php)
 ```
 
-- Routed pages never probe. They read the snapshot written by `scripts/refresh-cache.php` (or by the classic page), via `SignalOps\Status\Home\HomeData`, and memoize the derived page model in `ui.cache_dir` (APCu when available, files otherwise).
+- Routed pages never probe. Home monitoring views read the snapshot written by `scripts/refresh-cache.php` (or by the classic page), via `SignalOps\Status\Home\HomeData`, and memoize the derived page model in `ui.cache_dir` (APCu when available, files otherwise).
 - `/overview/live` returns `{created_at, cache_state, values}`. The overview patches `data-live` elements in place with it.
 - `/alerts` reads the health-checker export (`alerts.export_path`). See the README for the format.
+- The login gate protects both `/ops/tunnels` and its `?panel=1` refresh response. Demo mode generates samples locally. With demo disabled, the controller only reads a private snapshot if explicitly enabled. It marks samples stale after 180 seconds.
+- The optional [Network Center](docs/network-center.md) timer runs `scripts/network_probe.py`. Its PHP CLI helper exports a narrow inventory from the same configuration and cache used by the web app. A file lock serializes writes. Atomic file replacements publish 24 hours of samples and a small read model. The ops JS module refreshes the visible panel without triggering probes.
 - Assets are versioned with `?v=<filemtime>`, so `/assets/site/` can be cached for a year as immutable.
 
 ```mermaid

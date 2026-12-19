@@ -2,7 +2,7 @@
 
 SignalOps Status is a PHP-based public status page. It can run behind Cloudflare and cache the rendered HTML at the edge while the origin keeps refreshing private probes in the background.
 
-This guide assumes the status page is public and does not render user-specific content.
+Apply this only to public pages with identical content for all visitors. Exclude `/alerts`, all `/ops/*` routes (including panel refreshes), login pages and requests with a session cookie. Respect private and no-store responses.
 
 ## 1. Enable CDN Headers
 
@@ -42,18 +42,18 @@ Name:
   Status HTML Edge Cache
 
 When incoming requests match:
-  URI Full wildcard https://status.example.com/*
+  Hostname equals status.example.com AND URI Path equals /index.php
 
 Then:
   Cache eligibility: Eligible for cache
   Edge TTL: Use cache-control header if present, bypass cache if not
   Browser TTL: Respect origin TTL
-  Cache key: Ignore query string
+  Cache key: Include query string
 ```
 
 Use your real status hostname in place of `status.example.com`.
 
-## 3. Why Ignore Query String?
+## 3. Query Strings
 
 Status pages are often refreshed with cache-busting URLs such as:
 
@@ -63,15 +63,15 @@ https://status.example.com/?nocache=20260620
 
 If Cloudflare includes query strings in the cache key, every different query value creates a separate cache entry. For a public status page where query parameters do not change rendered content, ignore query strings to keep the edge cache hot.
 
-Do not ignore query strings if your deployment uses query parameters to render different dashboards.
+Keep query strings in the cache key for the console. Language, theme, view and server selection depend on them. Bypass requests with preference cookies or use a cache key that includes those preferences.
 
 ## 4. Verify
 
 Run the same URL twice:
 
 ```bash
-curl -sS -o /dev/null -D - https://status.example.com/
-curl -sS -o /dev/null -D - https://status.example.com/
+curl -sS -o /dev/null -D - https://status.example.com/index.php
+curl -sS -o /dev/null -D - https://status.example.com/index.php
 ```
 
 Expected progression:
@@ -84,7 +84,7 @@ CF-Cache-Status: HIT
 Verify browser or edge revalidation:
 
 ```bash
-curl -sS -o /dev/null -D - -H 'If-Modified-Since: Wed, 24 Jun 2026 07:42:36 GMT' https://status.example.com/
+curl -sS -o /dev/null -D - -H 'If-Modified-Since: Wed, 24 Jun 2026 07:42:36 GMT' https://status.example.com/index.php
 ```
 
 Expected result when the snapshot has not changed:
@@ -93,17 +93,11 @@ Expected result when the snapshot has not changed:
 HTTP/2 304
 ```
 
-Verify query strings share the same cache entry:
+Verify private pages are never served from the public cache. Repeat each request and check for `Cache-Control: no-store` and no cache hit.
 
 ```bash
-curl -sS -o /dev/null -D - 'https://status.example.com/?cfquery=alpha'
-curl -sS -o /dev/null -D - 'https://status.example.com/?cfquery=beta'
-```
-
-After the first warm-up request, later query variants should show:
-
-```text
-CF-Cache-Status: HIT
+curl -sS -o /dev/null -D - 'https://status.example.com/alerts'
+curl -sS -o /dev/null -D - 'https://status.example.com/ops/tunnels?panel=1'
 ```
 
 ## Safety Notes

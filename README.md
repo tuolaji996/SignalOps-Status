@@ -8,7 +8,7 @@ Search keywords: PHP Based status page, self-hosted status dashboard, Discord bo
 
 ![SignalOps Status screenshot](docs/screenshot.png)
 
-v0.3 replaces the single page with a dense NOC console split into pages: **Overview, Servers, Latency, Logs, Events, Alerts**. It ships in English and Simplified Chinese, with dark and light themes. Theme and language follow the system by default, and the visitor's choice is remembered. The v0.2 single-page dashboard is still served at `/index.php`.
+The console includes **Overview, Servers, Latency, Logs, Events, Alerts and Network Center**. It ships in English and Simplified Chinese, with dark and light themes. Theme and language follow the system by default, and the visitor's choice is remembered. The v0.2 single-page dashboard is still served at `/index.php`.
 
 | Light theme | Phone |
 | --- | --- |
@@ -17,10 +17,11 @@ v0.3 replaces the single page with a dense NOC console split into pages: **Overv
 ## Highlights
 
 - **PHP Based**: no Node build pipeline, no frontend framework, no external SaaS dependency. Plain CSS + ES-module JS, self-hosted IBM Plex fonts.
-- Multi-page console (Overview, Servers, Latency, Logs, Events, Alerts) behind a tiny front controller and router.
+- Collapsible navigation groups and bilingual menu search. New badges clear when you visit a page.
 - English and Simplified Chinese UI (`?lang=en|zh-CN`, remembered in a cookie, defaults to the browser language).
 - Dark, light, and system themes (`?theme=`, remembered in a cookie; works without JavaScript).
-- Phone layout with a bottom tab bar.
+- Phone layout with thumb-friendly tabs, compact metrics, expandable display controls and a searchable More menu.
+- [Network Center](docs/network-center.md) with Tailscale paths, Cloudflare Tunnel health, server locations, incidents and sampled uptime.
 - Live in-place refresh of numbers on the overview without reloading the page.
 - Latency as a 6x6-style matrix (default) or a zoomable map with clickable nodes.
 - Alerts page that shows the JSON export of any external health checker, behind a password login.
@@ -63,6 +64,12 @@ http://127.0.0.1:8080
 
 Demo mode is controlled by `app.demo`. The default is `true`.
 
+### Try Network Center
+
+Open **Operations → Network Center** or use **More** on a phone. Switch between list and wall, trace a path in Topology or explore a recovered demo incident. All six example machines work without credentials. To use your own fleet, follow the [optional collector setup](docs/network-center.md).
+
+![Example Network Center topology](docs/network-center.png)
+
 ## Production Install
 
 Copy the example config outside the web root:
@@ -83,7 +90,7 @@ Edit `/etc/signalops-status/config.php`:
 
 Point your virtual host document root at `public/` and send unknown paths to `public/index.php` (front controller). [deploy/nginx/signalops-status.conf](deploy/nginx/signalops-status.conf) is a complete example with long-lived caching for `/assets/site/`. If your hosting panel can only point at the repository root, `index.php` forwards to `public/index.php`, but clean URLs and the new assets need `public/` as the document root.
 
-The new pages only read the snapshot written by the cache warmer. Until it has run once (or until someone opens the classic page at `/index.php`), they show a "no snapshot yet" notice. Install the timer from [Cache Warmer](#cache-warmer).
+The monitoring pages read the snapshot written by the cache warmer. Until it has run once (or until someone opens the classic page at `/index.php`), they show a "no snapshot yet" notice. Install the timer from [Cache Warmer](#cache-warmer).
 
 ### Pages
 
@@ -95,12 +102,13 @@ The new pages only read the snapshot written by the cache warmer. Until it has r
 | `/logs` | Sanitized Discord bot error journal and service health. |
 | `/events` | Latest archived signals/events from the optional database. |
 | `/alerts` | Alerts from an external health checker (login required). |
+| `/ops/tunnels` | Network Center with demo data or an optional private collector (login required in production). |
 | `/overview/live` | JSON used by the overview's live refresh. |
 | `/index.php` | The v0.2 single-page dashboard. |
 
 ### Alerts and Login
 
-`/alerts` is a private page. Set a password hash in config:
+`/alerts` and `/ops/tunnels` are private pages. Set a password hash in config:
 
 ```bash
 php -r 'echo password_hash("your-password", PASSWORD_DEFAULT), PHP_EOL;'
@@ -215,12 +223,12 @@ SignalOps can sit behind Cloudflare, but Cloudflare does not cache HTML automati
 ],
 ```
 
-Then add a Cloudflare Cache Rule for only the status hostname:
+Then add a Cloudflare Cache Rule for the public classic page on the status hostname (`/index.php`):
 
 - Cache eligibility: `Eligible for cache`
 - Origin Cache Control: respect origin headers
-- Cache key: ignore query string unless your deployment uses query parameters for different pages
-- Keep authenticated or user-specific pages outside this rule
+- Cache key: include the query string
+- Exclude `/alerts`, `/ops/*`, session cookies and personalized pages
 
 When enabled, SignalOps sends `Cache-Control`, `CDN-Cache-Control`, and `Cloudflare-CDN-Cache-Control` headers with short edge TTLs and stale-if-error protection.
 
@@ -250,7 +258,7 @@ The timer refreshes `scripts/refresh-cache.php` every minute. This keeps most pu
 - Keep health endpoints on an encrypted private network.
 - Prefer forced-command SSH keys for probes.
 - Treat public status pages as marketing surfaces: show health, not secrets.
-- Keep `/alerts` and any other login pages out of CDN cache rules. They already send `Cache-Control: no-store, private`.
+- Keep `/alerts`, `/ops/*` and any other login pages out of CDN cache rules. They already send `Cache-Control: no-store, private`.
 
 ## Development
 

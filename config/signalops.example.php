@@ -21,6 +21,14 @@ return [
         'session_name' => 'signalops_session',
         'session_ttl_seconds' => 3600,
     ],
+    // Optional /ops/tunnels collector. Disable demo mode and configure auth first.
+    // One local machine is required. Remote machines use tailscale_ip or a numeric host.
+    'network' => [
+        'enabled' => false,
+        'state_dir' => '/var/lib/signalops-status/network',
+        'public_url' => '',       // Optional HTTPS URL, e.g. https://status.example.org/overview
+        'cloudflared_port' => 0,  // Optional local metrics port. 0 disables this check.
+    ],
     // /alerts reads a JSON export written by an external health checker.
     'alerts' => [
         'export_path' => '/var/lib/signalops-status/alerts/page.json',

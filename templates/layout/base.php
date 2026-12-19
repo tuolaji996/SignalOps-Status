@@ -18,11 +18,12 @@ $isHttpUrl = static fn (string $url): bool => (bool)preg_match('#^https?://#i', 
 <html lang="<?= $v->e($app->i18n->htmlLang()) ?>"<?= $dataTheme !== null ? ' data-theme="' . $v->e($dataTheme) . '"' : '' ?> data-theme-pref="<?= $v->e($app->prefs->theme) ?>" data-theme-cookie="<?= $v->e(SignalOps\Status\View\Preferences::THEME_COOKIE) ?>" data-timezone="<?= $v->e($app->i18n->timezone) ?>">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="<?= $dataTheme ?? 'dark light' ?>">
 <?php if (!empty($page['private'])): ?><meta name="robots" content="noindex, nofollow">
 <?php endif; ?>
 <title><?= $v->e($fullTitle) ?></title>
+<link rel="icon" type="image/svg+xml" href="/assets/status.svg">
 <?= $v->assets((string)$page['area']) ?>
 
 </head>
@@ -34,7 +35,7 @@ $isHttpUrl = static fn (string $url): bool => (bool)preg_match('#^https?://#i', 
 <?= $v->partial('layout/topbar', ['page' => $page, 'appName' => $appName]) ?>
     <main id="main" class="app-content" tabindex="-1">
 <?php if ($app->demo()): ?>
-      <div class="demo-banner" style="margin-bottom: 16px"><?= $app->view->ui->notice('info', $app->t('common.demo.title'), $app->t('common.demo.text')) ?></div>
+      <div class="demo-banner"><?= $app->view->ui->notice('info', $app->t('common.demo.title'), $app->t('common.demo.text')) ?></div>
 <?php endif; ?>
 <?php if ($title !== '' && empty($page['hide_heading'])): ?>
       <div class="page-head">

@@ -16,8 +16,8 @@ use SignalOps\Status\Http\Response;
  */
 abstract class Controller
 {
-    /** Areas that have their own asset entry and nav group. Only 'home' ships in the open-source build. */
-    public const AREAS = ['home'];
+    /** Areas that have their own asset entry and nav group. */
+    public const AREAS = ['home', 'ops'];
 
     /** @param array<string, mixed> $route */
     public function __construct(protected readonly App $app, protected readonly Request $request, protected readonly array $route)

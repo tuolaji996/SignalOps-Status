@@ -1,0 +1,17 @@
+[Unit]
+Description=SignalOps Network Center snapshot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/signalops-status
+ExecStart=/usr/bin/python3 -I /var/www/signalops-status/scripts/network_probe.py
+TimeoutStartSec=55
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/signalops-status/network
