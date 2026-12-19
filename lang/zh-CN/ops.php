@@ -58,6 +58,7 @@ return [
     'tunnels.fail' => '刷新失败，当前显示上一次的快照。',
     'tunnels.old' => '快照超过 3 分钟未更新，当前连接状态未知。',
     'tunnels.history' => '私网 · 24 小时',
+    'tunnels.single' => '1 台服务器',
     'tunnels.summary' => '{total} 台服务器',
     'tunnels.reachable' => '远端可达 {n}/{total}',
     'tunnels.updated' => '采样时间',

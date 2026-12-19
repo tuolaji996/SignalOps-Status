@@ -310,7 +310,7 @@ $fixture['network'] = ['events' => [['source' => 'https', 'status' => 'active']]
 file_put_contents($tmp . '/snapshot.json', json_encode($fixture));
 closeSession();
 $net = (new Kernel($root, new Config($tsOnly)))->handle(req('GET', $path . '?view=incidents', [], $cookie));
-check(str_contains($net->body, '0 incidents') && str_contains($net->body, 'No incidents observed'),
+check(str_contains($net->body, 'Incidents · 0') && str_contains($net->body, 'No incidents observed'),
     'disabled source leaves no phantom event count or empty list');
 $fixture['at'] -= 181;
 file_put_contents($tmp . '/snapshot.json', json_encode($fixture));

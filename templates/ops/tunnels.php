@@ -85,7 +85,7 @@ $target = static fn (string $source): string => str_starts_with($source, 'ts:') 
   </nav>
   <div class="tn-toolbar nc-tools">
     <div class="tn-summary">
-      <strong><?= $overview ? $t('summary', ['total' => count($rows)]) : $t($view === 'topology' ? 'trace' : 'period') ?></strong>
+      <strong><?= $overview ? $t(count($rows) === 1 ? 'single' : 'summary', ['total' => count($rows)]) : $t($view === 'topology' ? 'trace' : 'period') ?></strong>
       <?php if ($at): ?><small><?= $t('updated') ?> <span class="nc-date"><?= gmdate('Y-m-d', $at) ?> </span><?= gmdate('H:i:s', $at) ?> UTC</small><?php endif; ?>
     </div>
     <?php if ($overview): ?>
